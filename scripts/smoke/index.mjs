@@ -112,7 +112,7 @@ const steps = {
     assert.ok(existsSync(vaultFile("report 1.pdf")));
     const png = await readFile(vaultFile("report.png"));
     assert.ok(png.readUInt32BE(20) > 3000, `高さ ${png.readUInt32BE(20)}`);
-    assert.deepEqual(await run(`return edgeColor(app.vault.getResourcePath(await until(() => app.vault.getFileByPath("report.png"))));`), [255, 255, 255, 255]);
+    assert.deepEqual(await run(`const data = await app.vault.readBinary(await until(() => app.vault.getFileByPath("report.png"))); return edgeColor(URL.createObjectURL(new Blob([data])));`), [255, 255, 255, 255]);
   },
   "ページ内のリンクは Obsidian のファイルとして開く": async () => {
     const r = await run(`await sleep(200); await clickIn("#next"); await until(() => view().file.path === "sub/next.html"); return view().file.path;`);
