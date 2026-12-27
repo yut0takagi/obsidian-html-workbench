@@ -7,6 +7,8 @@ export interface GuestApi {
   setMarks(paths: NodePath[]): void;
   showOverlay(visible: boolean): void;
   isEditing(): boolean;
+  /** 編集中の文字を確定する */
+  commit(): void;
   /** ページが参照しているローカルファイルの URL */
   uses(): string[];
 }
@@ -142,7 +144,10 @@ function guest() {
     text.replaceWith(span);
     editor = { span, text, path, textIndex, before: text.data };
     span.textContent = text.data;
-    span.addEventListener("blur", () => finishEdit(true));
+    // ほかのアプリへ切り替えただけなら、書きかけで保存せずに待つ。
+    span.addEventListener("blur", () => {
+      if (page.hasFocus()) finishEdit(true);
+    });
     span.focus();
     const caret = page.caretRangeFromPoint(x, y);
     if (caret && span.contains(caret.startContainer)) {
@@ -250,6 +255,7 @@ function guest() {
     },
     showOverlay: (visible) => css(overlay, { display: visible ? "block" : "none" }),
     isEditing: () => editor !== null,
+    commit: () => finishEdit(true),
     uses: () =>
       Array.from(page.querySelectorAll<HTMLElement>("link[href],script[src],img[src],iframe[src],source[src]"))
         .map((el) => (el as HTMLLinkElement).href || (el as HTMLImageElement).src)

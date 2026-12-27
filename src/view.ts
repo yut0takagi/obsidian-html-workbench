@@ -64,6 +64,12 @@ export class HtmlView extends FileView {
     this.render();
   }
 
+  override onload() {
+    super.onload();
+    // ページの外をクリックしたら、編集中の文字を保存する（ページ内のクリックはここに届かない）。
+    this.registerDomEvent(this.containerEl.doc, "pointerdown", () => void this.frame?.call("commit"), { capture: true });
+  }
+
   override async onUnloadFile(file: TFile) {
     if (this.frame) this.removeChild(this.frame);
     this.frame = null;

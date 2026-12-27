@@ -77,6 +77,16 @@ const steps = {
     assert.equal(now, original.replace("先月より", "昨年より").replace("売上レポート &amp; 所感", "利益 &lt;速報&gt;"));
     await shot("edit");
   },
+  "アプリを切り替えても編集は続き、ページの外を押すと保存する": async () => {
+    const before = await readFile(vaultFile("report.html"), "utf8");
+    const editing = await run(`const win = require("electron").remote.getCurrentWindow(); await clickIn(".lead"); await guest("document.execCommand('selectAll')"); await contents().insertText("途中"); await sleep(150); win.blur(); await sleep(400); const still = await guest("__hwb.isEditing()"); win.focus(); await sleep(300); return still;`);
+    assert.equal(editing, true);
+    assert.equal(await readFile(vaultFile("report.html"), "utf8"), before);
+    await run(`document.querySelector(".workspace-tab-header-container").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await until(async () => !(await guest("__hwb.isEditing()"))); await sleep(400);`);
+    assert.equal(await readFile(vaultFile("report.html"), "utf8"), before.replace("昨年より ", "途中"));
+    await run(`button(L.undo).click(); await sleep(900); await ready();`);
+    assert.equal(await readFile(vaultFile("report.html"), "utf8"), before);
+  },
   "スクリプトが描いた文字は保存しない": async () => {
     const before = await readFile(vaultFile("report.html"), "utf8");
     await run(`await clickIn("#drawn"); contents().insertText("X"); await sleep(150); await key("Enter"); await sleep(900); await ready();`);
@@ -88,7 +98,7 @@ const steps = {
     assert.equal(await readFile(vaultFile("report.html"), "utf8"), original.replace("先月より", "昨年より"));
     const dir = await run(`return plugin().store.backupDir;`);
     assert.ok(dir.startsWith(join(sandbox.root)) || dir.includes("html-workbench-smoke-"), dir);
-    assert.equal((await readdir(join(dir, (await readdir(dir))[0]))).length, 2);
+    assert.equal((await readdir(join(dir, (await readdir(dir))[0]))).length, 4);
   },
   "指摘を依頼文にまとめる": async () => {
     const r = await run(`button(L.annotate).click(); await sleep(300); await clickIn("h1");
