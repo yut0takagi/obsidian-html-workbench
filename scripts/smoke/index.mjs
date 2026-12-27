@@ -93,13 +93,13 @@ const steps = {
     assert.equal(now, original.replace("先月より", "昨年より").replace("売上レポート &amp; 所感", "利益 &lt;速報&gt;"));
     await shot("edit");
   },
-  "押した位置から書き始め、改行をはさんだ文字も取り違えない": async () => {
-    const r = await run(`await guest("(()=>{const p=document.createElement('p');p.id='caret';p.style.cssText='position:fixed;left:20px;top:20px;margin:0;font:20px/20px monospace;background:#fff;z-index:9';p.append('abcdef',document.createElement('br'),'ghijkl');document.body.append(p)})()");
+  "押した位置から書き始め、行間が狭くても隣の行と取り違えない": async () => {
+    const r = await run(`await guest("(()=>{const p=document.createElement('p');p.id='caret';p.style.cssText='position:fixed;left:20px;top:20px;margin:0;font:20px/14px monospace;background:#fff;z-index:9';p.append('abcdef',document.createElement('br'),'ghijkl');document.body.append(p)})()");
       const at = async (x, y) => { const p = { x, y, button: "left", clickCount: 1 }; contents().focus(); contents().sendInputEvent({ type: "mouseDown", ...p }); contents().sendInputEvent({ type: "mouseUp", ...p }); await sleep(250); const v = await guest("[document.querySelector('#caret span')?.textContent, getSelection().anchorOffset]"); await key("Escape"); return v; };
       const w = await guest("(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('#caret').firstChild);return r.getBoundingClientRect().width/6})()");
-      const x = Math.round(20 + w * 3); const first = await at(x, 38); const second = await at(x, 42);
+      const x = Math.round(20 + w * 3); const first = await at(x, 32); const second = await at(x, 36);
       await guest("window.__saved = Document.prototype.caretPositionFromPoint; delete Document.prototype.caretPositionFromPoint; 0");
-      const old = await at(x, 30); const typed = await guest("document.querySelector('#caret').innerText");
+      const old = await at(x, 27); const typed = await guest("document.querySelector('#caret').innerText");
       await guest("if (window.__saved) Document.prototype.caretPositionFromPoint = window.__saved; document.querySelector('#caret').remove(); 0");
       return { first, second, old: old[0], typed };`);
     assert.deepEqual(r, { first: ["abcdef", 3], second: ["ghijkl", 3], old: "abcdef", typed: "abcdef\nghijkl" });

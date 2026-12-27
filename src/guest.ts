@@ -111,20 +111,29 @@ function guest() {
     return t instanceof Element && t !== overlay ? t : null;
   };
 
-  /** クリックした場所にある、直せる文字。 */
+  /** 押した場所にある行の、縦の中心。行間が狭いと上下の行の矩形が重なるので、中心がいちばん近い行を選ぶ。 */
+  const lineAt = (node: Node, x: number, y: number): number | null => {
+    const range = page.createRange();
+    range.selectNodeContents(node);
+    const middles = Array.from(range.getClientRects())
+      .filter((r) => x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4)
+      .map((r) => (r.top + r.bottom) / 2);
+    return middles.sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0] ?? null;
+  };
+  /** 押した場所にある、直せる文字。 */
   const textAt = (x: number, y: number): Text | null => {
     const el = page.elementFromPoint(x, y);
     if (!el || el.closest("script,style,textarea,noscript,svg")) return null;
-    const texts = Array.from(el.childNodes).filter((n): n is Text => n.nodeType === 3 && !!(n as Text).data.trim());
-    const range = page.createRange();
-    const hits = (node: Text, margin: number) => {
-      range.selectNodeContents(node);
-      return Array.from(range.getClientRects()).some(
-        (r) => x >= r.left - margin && x <= r.right + margin && y >= r.top - margin && y <= r.bottom + margin,
-      );
-    };
-    // 隣の行と取り違えないよう、ちょうど重なる文字を先に探す。
-    return texts.find((n) => hits(n, 0)) ?? texts.find((n) => hits(n, 4)) ?? null;
+    let nearest: Text | null = null;
+    let distance = Infinity;
+    for (const node of Array.from(el.childNodes)) {
+      if (node.nodeType !== 3 || !(node as Text).data.trim()) continue;
+      const middle = lineAt(node, x, y);
+      if (middle === null || Math.abs(middle - y) >= distance) continue;
+      nearest = node as Text;
+      distance = Math.abs(middle - y);
+    }
+    return nearest;
   };
 
   const finishEdit = (save: boolean) => {
@@ -155,7 +164,7 @@ function guest() {
     });
     span.focus();
     // Chromium 128 より古い Obsidian にはこの関数がない。そのときは文字の末尾から始める。
-    const caret = (page as Partial<Document>).caretPositionFromPoint?.call(page, x, y);
+    const caret = (page as Partial<Document>).caretPositionFromPoint?.call(page, x, lineAt(span, x, y) ?? y);
     if (caret && span.contains(caret.offsetNode)) getSelection()?.collapse(caret.offsetNode, caret.offset);
     else getSelection()?.collapse(span, span.childNodes.length);
   };
