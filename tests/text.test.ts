@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { stringsFor } from "../src/i18n";
 import { fileUrl, freePath, isOpenableUrl, vaultPathFromUrl } from "../src/paths";
 import { buildRequest } from "../src/request";
 import { excerpt, isExcluded, matches } from "../src/search";
@@ -33,7 +34,7 @@ it("Claude に渡す依頼文", () => {
   const text = buildRequest("資料/r.html", [
     { id: "1", path: [], text: "売上", selector: "h1.a", comment: "短く\nして", line: 4, tag: '<h1 class="a">' },
     { id: "2", path: [], text: "", selector: "div#d", comment: "赤く", line: null, tag: null },
-  ]);
+  ], stringsFor("ja").request);
   expect(text).toBe(
     [
       "次の HTML を、下の指摘どおりに直してください。指摘していない箇所は変えないでください。",
@@ -49,6 +50,12 @@ it("Claude に渡す依頼文", () => {
       "",
     ].join("\n"),
   );
+});
+
+it("日本語以外では英語の依頼文になる", () => {
+  const note = { id: "1", path: [], text: "Sales", selector: "h1", comment: "Shorten", line: 4, tag: "<h1>" };
+  const text = buildRequest("r.html", [note], stringsFor("de").request);
+  expect(text).toContain('File: r.html\n\n1. Line 4 `<h1>`\n   - Current text: "Sales"\n   - Note: Shorten\n');
 });
 
 describe("search", () => {

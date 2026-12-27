@@ -85,7 +85,7 @@ export class HtmlFrame extends Component {
     try {
       await this.webview.executeJavaScript(GUEST_SCRIPT + ";0");
     } catch (e) {
-      console.error("html-workbench: ページの準備に失敗しました", e);
+      console.error("html-workbench: could not prepare the page", e);
       return;
     }
     if (generation !== this.generation) return;
@@ -130,12 +130,14 @@ export class HtmlFrame extends Component {
 
   private scheduleReload() {
     window.clearTimeout(this.timer);
-    this.timer = window.setTimeout(async () => {
-      if (this.options.shouldReload?.() === false) return;
-      // 文字を打っている最中は待つ。
-      if (await this.call("isEditing")) this.scheduleReload();
-      else await this.reload();
-    }, RELOAD_DELAY_MS);
+    this.timer = window.setTimeout(() => void this.reloadWhenIdle(), RELOAD_DELAY_MS);
+  }
+
+  private async reloadWhenIdle() {
+    if (this.options.shouldReload?.() === false) return;
+    // 文字を打っている最中は待つ。
+    if (await this.call("isEditing")) this.scheduleReload();
+    else await this.reload();
   }
 }
 

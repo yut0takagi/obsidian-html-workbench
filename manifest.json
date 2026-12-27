@@ -3,7 +3,7 @@
   "name": "HTML Workbench",
   "version": "0.1.0",
   "minAppVersion": "1.11.4",
-  "description": "Open, embed, annotate, edit and export the HTML files in your vault.",
+  "description": "Open, embed, annotate, edit, and export the HTML files in your vault.",
   "author": "Yuto Takagi",
   "authorUrl": "https://github.com/yut0takagi",
   "isDesktopOnly": true

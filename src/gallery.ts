@@ -2,6 +2,7 @@ import { debounce, ItemView, setIcon, type TFile, type WorkspaceLeaf } from "obs
 import type HtmlWorkbenchPlugin from "../main";
 import { capture, vaultBase, type WebviewTag } from "./electron";
 import { HTML_EXTENSIONS, isNewTab } from "./frame";
+import { t } from "./lang";
 import { fileUrl } from "./paths";
 import { excerpt, isExcluded, matches } from "./search";
 import { squash } from "./source";
@@ -47,7 +48,7 @@ export class GalleryView extends ItemView {
     return GALLERY_VIEW;
   }
   getDisplayText() {
-    return "HTML の一覧";
+    return t.gallery;
   }
   override getIcon() {
     return "layout-grid";
@@ -57,14 +58,14 @@ export class GalleryView extends ItemView {
     this.contentEl.empty();
     this.contentEl.addClass("html-workbench-gallery");
     const bar = this.contentEl.createDiv("html-workbench-gallery-bar");
-    const search = bar.createEl("input", { type: "search", placeholder: "タイトル・本文・パスで探す" });
+    const search = bar.createEl("input", { type: "search", placeholder: t.searchPlaceholder });
     search.addEventListener("input", () => {
       this.query = search.value;
       this.filter();
     });
     const sort = bar.createEl("select", { cls: "dropdown" });
-    sort.createEl("option", { value: "mtime", text: "新しい順" });
-    sort.createEl("option", { value: "path", text: "フォルダ順" });
+    sort.createEl("option", { value: "mtime", text: t.newest });
+    sort.createEl("option", { value: "path", text: t.byFolder });
     sort.addEventListener("change", () => {
       this.sort = sort.value as "mtime" | "path";
       this.rebuild();
@@ -144,7 +145,7 @@ export class GalleryView extends ItemView {
       c.titleEl.setText(entry?.title || c.file.basename);
       c.excerptEl.setText(entry && this.query.trim() ? excerpt(entry.text, this.query, 90) : "");
     }
-    this.countEl.setText(`${shown} 件`);
+    this.countEl.setText(t.count(shown));
   }
 
   /** タイトルと本文を読む。DOMParser はスクリプトを動かさず、画像も取りに行かない。 */
@@ -164,7 +165,7 @@ export class GalleryView extends ItemView {
         });
         changed = true;
       } catch (e) {
-        console.error(`html-workbench: ${file.path} を読めませんでした`, e);
+        console.error(`html-workbench: could not read ${file.path}`, e);
       }
     }
     if (changed) this.filter();
@@ -191,7 +192,7 @@ export class GalleryView extends ItemView {
           image.src = url;
           card.img.replaceChildren(image);
         } catch (e) {
-          console.error(`html-workbench: ${path} のサムネイルを作れませんでした`, e);
+          console.error(`html-workbench: could not make a thumbnail of ${path}`, e);
         }
       }
     } finally {

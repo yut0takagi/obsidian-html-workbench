@@ -2,23 +2,28 @@
 // 自分の vault・設定には触れない。
 //   OBSIDIAN_BIN / OBSIDIAN_ASAR   使う Obsidian（既定: /Applications と手元の最新版）
 //   SMOKE_SCREENSHOTS              画面の画像を保存するフォルダ
+//   SMOKE_LANG                     ja か en（既定: ja）
 //   SMOKE_KEEP=1                   使い捨ての vault を残す
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stringsFor } from "../../src/i18n.ts";
 import { connect } from "./cdp.mjs";
 import { createSandbox, PLUGIN_ID } from "./sandbox.mjs";
 
 const STEP_MS = 15_000;
 const shots = process.env.SMOKE_SCREENSHOTS;
+const lang = process.env.SMOKE_LANG ?? "ja";
+const strings = stringsFor(lang);
 const sandbox = await createSandbox({ pluginDir: fileURLToPath(new URL("../../", import.meta.url)) });
 const vaultFile = (p) => join(sandbox.vault, p);
 const obsidian = await sandbox.launch();
 let cdp;
 
 const PRELUDE = `
+  const L = ${JSON.stringify(strings)};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(80)) { try { const v = await f(); if (v) return v; } catch {} } return null; };
   const plugin = () => app.plugins.plugins["${PLUGIN_ID}"];
@@ -47,7 +52,7 @@ const shot = async (name) => {
 const original = await readFile(vaultFile("report.html"), "utf8");
 const steps = {
   "プラグインを有効にする": async () => {
-    await run(`await until(() => window.app?.workspace?.layoutReady, 40000); await app.plugins.setEnable(true); (await until(() => document.querySelector(".modal-container"), 1500))?.remove();`, 45_000);
+    await run(`await until(() => window.app?.workspace?.layoutReady, 40000); localStorage.setItem("language", "${lang}"); await app.plugins.setEnable(true); (await until(() => document.querySelector(".modal-container"), 1500))?.remove();`, 45_000);
     assert.equal(await run(`await app.plugins.enablePluginAndSave("${PLUGIN_ID}"); return !!plugin();`), true);
   },
   "HTML を開くと CSS とスクリプトが効く": async () => {
@@ -67,7 +72,7 @@ const steps = {
     assert.ok(await run(`return until(() => guest("getComputedStyle(document.querySelector('h1')).color === 'rgb(0, 0, 200)'"));`));
   },
   "文字を直すと、その文字だけが保存される": async () => {
-    await run(`await guest("scrollTo(0, 0)"); button("文字を直す").click(); await sleep(300); await clickIn("h1"); await guest("document.execCommand('selectAll')"); contents().insertText("利益 <速報>"); await sleep(200); await key("Enter"); await until(() => button("直した文字を元に戻す").isShown());`);
+    await run(`await guest("scrollTo(0, 0)"); button(L.edit).click(); await sleep(300); await clickIn("h1"); await guest("document.execCommand('selectAll')"); contents().insertText("利益 <速報>"); await sleep(200); await key("Enter"); await until(() => button(L.undo).isShown());`);
     const now = await readFile(vaultFile("report.html"), "utf8");
     assert.equal(now, original.replace("先月より", "昨年より").replace("売上レポート &amp; 所感", "利益 &lt;速報&gt;"));
     await shot("edit");
@@ -79,24 +84,30 @@ const steps = {
     assert.equal(await run(`return guest("document.querySelector('#drawn').textContent");`), "スクリプトで描画");
   },
   "元に戻せて、控えも残る": async () => {
-    await run(`button("直した文字を元に戻す").click(); await sleep(900); await ready();`);
+    await run(`button(L.undo).click(); await sleep(900); await ready();`);
     assert.equal(await readFile(vaultFile("report.html"), "utf8"), original.replace("先月より", "昨年より"));
     const dir = await run(`return plugin().store.backupDir;`);
     assert.ok(dir.startsWith(join(sandbox.root)) || dir.includes("html-workbench-smoke-"), dir);
     assert.equal((await readdir(join(dir, (await readdir(dir))[0]))).length, 2);
   },
   "指摘を依頼文にまとめる": async () => {
-    const r = await run(`button("指摘する").click(); await sleep(300); await clickIn("h1");
+    const r = await run(`button(L.annotate).click(); await sleep(300); await clickIn("h1");
       const input = await until(() => view().contentEl.querySelector("textarea")); input.value = "短くする"; input.dispatchEvent(new Event("input"));
-      [...view().contentEl.querySelectorAll("button")].find((b) => b.textContent === "追加").click(); await sleep(300);
+      [...view().contentEl.querySelectorAll("button")].find((b) => b.textContent === L.add).click(); await sleep(300);
       let copied = ""; navigator.clipboard.writeText = async (s) => { copied = s; };
-      [...view().contentEl.querySelectorAll("button")].find((b) => b.textContent === "依頼文をコピー").click(); await until(() => copied); delete navigator.clipboard.writeText; return copied;`);
-    assert.match(r, /ファイル: report\.html/);
-    assert.match(r, /1\. 9 行目 `<h1 id="title">`\n   - 今の表示: 「売上レポート & 所感」\n   - 指摘: 短くする/);
+      [...view().contentEl.querySelectorAll("button")].find((b) => b.textContent === L.copyRequest).click(); await until(() => copied); delete navigator.clipboard.writeText; return copied;`);
+    const { file, line, current, note } = strings.request;
+    for (const part of [file("report.html"), `1. ${line(9, '<h1 id="title">')}`, current("売上レポート & 所感"), note + "短くする"]) {
+      assert.ok(r.includes(part), `${part} がない:\n${r}`);
+    }
+    // モードを切ると目印が消え、入り直すとまた出る。紫（#7c5cff）の点の数で見る。
+    const purple = `const purple = async () => { await sleep(500); const b = (await wv().capturePage()).toBitmap(); let n = 0; for (let i = 0; i < b.length; i += 4) if (Math.abs(b[i] - 255) < 12 && Math.abs(b[i + 1] - 92) < 25 && Math.abs(b[i + 2] - 124) < 25) n++; return n; };`;
+    const marks = await run(`${purple} button(L.annotate).click(); const off = await purple(); button(L.annotate).click(); return [off, await purple()];`);
+    assert.ok(marks[0] === 0 && marks[1] > 50, `目印の点の数: 切ったとき ${marks[0]}、入れたとき ${marks[1]}`);
     await shot("annotate");
   },
   "PDF と PNG に書き出す": async () => {
-    await run(`await view().exportAs("pdf"); await view().exportAs("pdf"); await view().exportAs("png"); button("指摘する").click();`);
+    await run(`await view().exportAs("pdf"); await view().exportAs("pdf"); await view().exportAs("png"); button(L.annotate).click();`);
     assert.equal((await readFile(vaultFile("report.pdf"))).subarray(0, 4).toString(), "%PDF");
     assert.ok(existsSync(vaultFile("report 1.pdf")));
     const png = await readFile(vaultFile("report.png"));

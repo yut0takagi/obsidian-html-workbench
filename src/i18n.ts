@@ -1,0 +1,131 @@
+const en = {
+  // 開く画面
+  annotate: "Annotate",
+  edit: "Edit text",
+  undo: "Undo text edit",
+  zoomOut: "Zoom out",
+  zoomIn: "Zoom in",
+  reload: "Reload",
+  export: "Export",
+  exportPdf: "PDF (A4)",
+  exportPng: "PNG (full page)",
+  openInBrowser: "Open in browser",
+  annotateHint: "Click anything you want changed, then describe the change",
+  editHint: "Click text to edit it (Enter to save, Esc to cancel)",
+  openFailed: (reason: string) => `Could not open the file: ${reason}`,
+  exported: (path: string) => `Exported: ${path}`,
+  exportFailed: (reason: string) => `Could not export: ${reason}`,
+  undoStale: "The file has changed since your edit, so it cannot be undone.",
+  notUtf8: "This HTML file is not UTF-8, so it cannot be edited.",
+  notInSource: "This text is not in the HTML source (a script may have drawn it). Nothing was saved.",
+  saveFailed: "Could not save. The page has been restored.",
+
+  // 指摘
+  removeNote: "Remove this note",
+  noNotes: "Click an element in the page to write a note about it here.",
+  notePlaceholder: "What should change?",
+  add: "Add",
+  clearNotes: "Clear all",
+  copyRequest: "Copy request",
+  requestCopied: "Copied. Paste it into your AI assistant.",
+  request: {
+    intro: "Edit the HTML file below as described in the notes. Do not change anything the notes do not mention.",
+    file: (path: string) => `File: ${path}`,
+    line: (line: number, tag: string) => `Line ${line} \`${tag}\``,
+    notInSource: (selector: string) => `\`${selector}\` (not found in the HTML source; probably drawn by a script)`,
+    current: (text: string) => `Current text: "${text}"`,
+    note: "Note: ",
+  },
+
+  // 埋め込み
+  open: "Open",
+  clickToInteract: "Click to interact",
+
+  // 一覧
+  gallery: "HTML gallery",
+  searchPlaceholder: "Search titles, text and paths",
+  newest: "Newest first",
+  byFolder: "By folder",
+  count: (n: number) => `${n} ${n === 1 ? "file" : "files"}`,
+
+  // コマンドと設定
+  cmdGallery: "Open HTML gallery",
+  cmdCopyRequest: "Copy notes as a request for an AI assistant",
+  cmdPdf: "Export to PDF",
+  cmdPng: "Export to PNG",
+  extensionTaken: "HTML Workbench: another plugin already opens .html files, so this one cannot.",
+  embedHeight: "Embed height",
+  embedHeightDesc: "Height of ![[page.html]] in pixels. Use ![[page.html|600x400]] to set the size of a single embed.",
+  excluded: "Folders to leave out of the gallery",
+  excludedDesc: "One per line: a folder name such as node_modules, or a path such as Archive/2020.",
+  backups: "Backups",
+  backupsDesc: "Each time you save a text edit, the previous version is kept. The latest 10 per file are stored.",
+  openFolder: "Open folder",
+  noBackups: "There are no backups yet.",
+};
+
+export type Strings = typeof en;
+
+const ja: Strings = {
+  annotate: "指摘する",
+  edit: "文字を直す",
+  undo: "直した文字を元に戻す",
+  zoomOut: "縮小",
+  zoomIn: "拡大",
+  reload: "読み直す",
+  export: "書き出す",
+  exportPdf: "PDF（A4）",
+  exportPng: "PNG（ページ全体）",
+  openInBrowser: "ブラウザで開く",
+  annotateHint: "直したい所をクリックして、指摘を書く",
+  editHint: "文字をクリックして書き換える（Enter で保存、Esc で取り消し）",
+  openFailed: (reason) => `開けませんでした: ${reason}`,
+  exported: (path) => `書き出しました: ${path}`,
+  exportFailed: (reason) => `書き出せませんでした: ${reason}`,
+  undoStale: "ほかでファイルが変更されたため、元に戻せません",
+  notUtf8: "UTF-8 ではない HTML なので、書き換えられません",
+  notInSource: "この文字は元の HTML に見つかりません（スクリプトの描画など）。保存せずに元へ戻します",
+  saveFailed: "保存できませんでした。元の表示へ戻します",
+
+  removeNote: "この指摘を消す",
+  noNotes: "ページ内の要素をクリックすると、ここに指摘を書けます。",
+  notePlaceholder: "どう直したいか",
+  add: "追加",
+  clearNotes: "すべて消す",
+  copyRequest: "依頼文をコピー",
+  requestCopied: "依頼文をコピーしました。Claude などの AI に貼ってください",
+  request: {
+    intro: "次の HTML を、下の指摘どおりに直してください。指摘していない箇所は変えないでください。",
+    file: (path) => `ファイル: ${path}`,
+    line: (line, tag) => `${line} 行目 \`${tag}\``,
+    notInSource: (selector) => `\`${selector}\`（元の HTML に見当たらない要素。スクリプトの描画と思われます）`,
+    current: (text) => `今の表示: 「${text}」`,
+    note: "指摘: ",
+  },
+
+  open: "開く",
+  clickToInteract: "クリックで操作できます",
+
+  gallery: "HTML の一覧",
+  searchPlaceholder: "タイトル・本文・パスで探す",
+  newest: "新しい順",
+  byFolder: "フォルダ順",
+  count: (n) => `${n} 件`,
+
+  cmdGallery: "HTML の一覧を開く",
+  cmdCopyRequest: "指摘を AI への依頼文としてコピー",
+  cmdPdf: "PDF に書き出す",
+  cmdPng: "PNG に書き出す",
+  extensionTaken: "HTML Workbench: ほかのプラグインが .html を扱っているため、開けません",
+  embedHeight: "埋め込みの高さ",
+  embedHeightDesc: "![[x.html]] の高さ（px）。![[x.html|600x400]] と書けば、その場で指定できます。",
+  excluded: "一覧から除くフォルダ",
+  excludedDesc: "1 行に 1 つ。「node_modules」のような名前だけか、「Archive/2020」のようなパスで書きます。",
+  backups: "書き換える前の控え",
+  backupsDesc: "「文字を直す」で保存するたびに、直前の HTML を控えます。1 ファイルにつき新しい 10 件を残します。",
+  openFolder: "フォルダを開く",
+  noBackups: "控えはまだありません",
+};
+
+/** Obsidian の表示言語に合わせる。日本語以外は英語。 */
+export const stringsFor = (language: string): Strings => (language.startsWith("ja") ? ja : en);

@@ -2,6 +2,7 @@ import { FileView, Menu, Notice, setIcon, TFile, type WorkspaceLeaf } from "obsi
 import type HtmlWorkbenchPlugin from "../main";
 import { capture, electron, vaultBase } from "./electron";
 import { HTML_EXTENSIONS, HtmlFrame } from "./frame";
+import { t } from "./lang";
 import { freePath } from "./paths";
 import { buildRequest } from "./request";
 import { decodeHtml, locate, replaceText } from "./source";
@@ -11,8 +12,8 @@ export const HTML_VIEW = "html-workbench-view";
 
 const MODE_HINT: Record<Mode, string> = {
   none: "",
-  annotate: "直したい所をクリックして、指摘を書く",
-  edit: "文字をクリックして書き換える（Enter で保存、Esc で取り消し）",
+  annotate: t.annotateHint,
+  edit: t.editHint,
 };
 
 export class HtmlView extends FileView {
@@ -97,20 +98,20 @@ export class HtmlView extends FileView {
       button.addEventListener("click", run);
       this.buttons.set(id, button);
     };
-    add("annotate", "message-square-plus", "指摘する", () => this.toggleMode("annotate"));
-    add("edit", "text-cursor-input", "文字を直す", () => this.toggleMode("edit"));
-    add("undo", "undo-2", "直した文字を元に戻す", () => void this.undo());
+    add("annotate", "message-square-plus", t.annotate, () => this.toggleMode("annotate"));
+    add("edit", "text-cursor-input", t.edit, () => this.toggleMode("edit"));
+    add("undo", "undo-2", t.undo, () => void this.undo());
     this.hintEl = bar.createDiv("html-workbench-hint");
-    add("zoom-out", "zoom-out", "縮小", () => this.zoom(-0.1));
-    add("zoom-in", "zoom-in", "拡大", () => this.zoom(0.1));
-    add("reload", "rotate-cw", "読み直す", () => this.reload());
-    add("export", "download", "書き出す", (e) => {
+    add("zoom-out", "zoom-out", t.zoomOut, () => this.zoom(-0.1));
+    add("zoom-in", "zoom-in", t.zoomIn, () => this.zoom(0.1));
+    add("reload", "rotate-cw", t.reload, () => this.reload());
+    add("export", "download", t.export, (e) => {
       const menu = new Menu();
-      menu.addItem((i) => i.setTitle("PDF（A4）").setIcon("file-text").onClick(() => void this.exportAs("pdf")));
-      menu.addItem((i) => i.setTitle("PNG（ページ全体）").setIcon("image").onClick(() => void this.exportAs("png")));
+      menu.addItem((i) => i.setTitle(t.exportPdf).setIcon("file-text").onClick(() => void this.exportAs("pdf")));
+      menu.addItem((i) => i.setTitle(t.exportPng).setIcon("image").onClick(() => void this.exportAs("png")));
       menu.showAtMouseEvent(e);
     });
-    add("browser", "external-link", "ブラウザで開く", () => void this.openInBrowser());
+    add("browser", "external-link", t.openInBrowser, () => void this.openInBrowser());
   }
 
   // ---- 操作（コマンドからも呼ぶ） ----
@@ -120,6 +121,7 @@ export class HtmlView extends FileView {
     this.draft = null;
     this.render();
     void this.frame?.call("setMode", this.mode);
+    this.syncMarks();
   }
 
   reload() {
@@ -129,7 +131,7 @@ export class HtmlView extends FileView {
   async openInBrowser() {
     if (!this.file) return;
     const error = await electron().shell.openPath(`${vaultBase(this.app)}/${this.file.path}`);
-    if (error) new Notice(`開けませんでした: ${error}`);
+    if (error) new Notice(t.openFailed(error));
   }
 
   async exportAs(kind: "pdf" | "png") {
@@ -146,10 +148,10 @@ export class HtmlView extends FileView {
             ).buffer;
       const path = freePath(file.path, kind, (p) => !!this.app.vault.getAbstractFileByPath(p));
       await this.app.vault.createBinary(path, data);
-      new Notice(`書き出しました: ${path}`);
+      new Notice(t.exported(path));
     } catch (e) {
-      console.error("html-workbench: 書き出しに失敗しました", e);
-      new Notice(`書き出せませんでした: ${e instanceof Error ? e.message : String(e)}`);
+      console.error("html-workbench: export failed", e);
+      new Notice(t.exportFailed(e instanceof Error ? e.message : String(e)));
     } finally {
       frame.webview.setZoomFactor(this.plugin.data.zoom);
       await frame.call("showOverlay", true);
@@ -164,15 +166,15 @@ export class HtmlView extends FileView {
       const at = html === null ? null : locate(html, n.path, n.text);
       return { ...n, line: at?.line ?? null, tag: at?.tag ?? null };
     });
-    await navigator.clipboard.writeText(buildRequest(file.path, located));
-    new Notice("依頼文をコピーしました。Claude に貼ってください");
+    await navigator.clipboard.writeText(buildRequest(file.path, located, t.request));
+    new Notice(t.requestCopied);
   }
 
   async undo() {
     const last = this.undoStack.at(-1);
     if (!last || !this.file) return;
     if (decodeHtml(await this.app.vault.readBinary(this.file)) !== last.after) {
-      new Notice("ほかでファイルが変更されたため、元に戻せません");
+      new Notice(t.undoStale);
       return;
     }
     this.undoStack.pop();
@@ -230,13 +232,13 @@ export class HtmlView extends FileView {
     try {
       const html = decodeHtml(await this.app.vault.readBinary(this.file));
       if (html === null) {
-        new Notice("UTF-8 ではない HTML なので、書き換えられません");
+        new Notice(t.notUtf8);
         this.reload();
         return;
       }
       const result = replaceText(html, e.path, e.textIndex, e.before, e.after);
       if (!result.ok) {
-        new Notice("この文字は元の HTML に見つかりません（スクリプトの描画など）。保存せずに元へ戻します");
+        new Notice(t.notInSource);
         this.reload();
         return;
       }
@@ -245,15 +247,15 @@ export class HtmlView extends FileView {
       // 文字が空になると要素の数え方が変わるので、読み直して合わせる。
       if (!e.after) this.reload();
     } catch (error) {
-      console.error("html-workbench: 保存に失敗しました", error);
-      new Notice("保存できませんでした。元の表示へ戻します");
+      console.error("html-workbench: could not save", error);
+      new Notice(t.saveFailed);
       this.reload();
     }
     this.render();
   }
 
   private async save(file: TFile, before: string, after: string) {
-    const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
+    const bytes = (s: string) => new TextEncoder().encode(s).buffer;
     await this.plugin.store.backup(file.path, bytes(before));
     await this.app.vault.modifyBinary(file, bytes(after));
     this.savedMtime = file.stat.mtime;
@@ -277,19 +279,19 @@ export class HtmlView extends FileView {
       const head = item.createDiv("html-workbench-note-head");
       head.createSpan({ cls: "html-workbench-badge", text: String(i + 1) });
       head.createSpan({ cls: "html-workbench-quote", text: note.text || note.selector });
-      const remove = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "この指摘を消す" } });
+      const remove = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t.removeNote } });
       setIcon(remove, "x");
       remove.addEventListener("click", () => void this.setNotes(this.notes.filter((n) => n.id !== note.id)));
       item.createDiv({ cls: "html-workbench-comment", text: note.comment });
     });
     if (!this.notes.length && !this.draft) {
-      list.createDiv({ cls: "html-workbench-empty", text: "ページ内の要素をクリックすると、ここに指摘を書けます。" });
+      list.createDiv({ cls: "html-workbench-empty", text: t.noNotes });
     }
 
     if (this.draft) {
       const form = panel.createDiv("html-workbench-draft");
       form.createDiv({ cls: "html-workbench-quote", text: this.draft.text || this.draft.selector });
-      const input = form.createEl("textarea", { attr: { rows: "3", placeholder: "どう直したいか" } });
+      const input = form.createEl("textarea", { attr: { rows: "3", placeholder: t.notePlaceholder } });
       input.value = this.draftText;
       input.addEventListener("input", () => (this.draftText = input.value));
       const submit = () => {
@@ -310,15 +312,15 @@ export class HtmlView extends FileView {
           this.syncMarks();
         }
       });
-      const add = form.createEl("button", { text: "追加", attr: { "aria-label": "⌘/Ctrl + Enter" } });
+      const add = form.createEl("button", { text: t.add, attr: { "aria-label": "⌘/Ctrl + Enter" } });
       add.addEventListener("click", submit);
     }
 
     if (this.notes.length) {
       const foot = panel.createDiv("html-workbench-foot");
-      const clear = foot.createEl("button", { text: "すべて消す" });
+      const clear = foot.createEl("button", { text: t.clearNotes });
       clear.addEventListener("click", () => void this.setNotes([]));
-      const copy = foot.createEl("button", { cls: "mod-cta", text: "依頼文をコピー" });
+      const copy = foot.createEl("button", { cls: "mod-cta", text: t.copyRequest });
       copy.addEventListener("click", () => void this.copyRequest());
     }
   }

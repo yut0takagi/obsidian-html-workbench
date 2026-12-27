@@ -17,6 +17,11 @@ export interface GuestApi {
  */
 function guest() {
   const w = window as unknown as { __hwb?: GuestApi };
+  // Obsidian の document ではなく、開いたページの document。
+  const { document: page } = window;
+  const css = (el: HTMLElement, props: Record<string, string>) => {
+    for (const [name, value] of Object.entries(props)) el.style.setProperty(name, value);
+  };
   if (w.__hwb) return;
 
   const queue: GuestEvent[] = [];
@@ -32,14 +37,13 @@ function guest() {
   let marks: NodePath[] = [];
   let editor: { span: HTMLElement; text: Text; path: NodePath; textIndex: number; before: string } | null = null;
 
-  const root = document.documentElement;
-  const overlay = document.createElement("div");
-  overlay.style.cssText = "all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647";
+  const root = page.documentElement;
+  const overlay = page.createElement("div");
+  css(overlay, { "all": "initial", "position": "fixed", "inset": "0", "pointer-events": "none", "z-index": "2147483647" });
   const shadow = overlay.attachShadow({ mode: "closed" });
-  const box = document.createElement("div");
-  box.style.cssText =
-    "position:fixed;display:none;box-sizing:border-box;border:2px solid #7c5cff;background:rgba(124,92,255,.12);border-radius:3px";
-  const badges = document.createElement("div");
+  const box = page.createElement("div");
+  css(box, { "position": "fixed", "display": "none", "box-sizing": "border-box", "border": "2px solid #7c5cff", "background": "rgba(124,92,255,.12)", "border-radius": "3px" });
+  const badges = page.createElement("div");
   shadow.append(box, badges);
   root.append(overlay);
 
@@ -68,22 +72,21 @@ function guest() {
 
   const place = (node: HTMLElement, target: Element | null) => {
     const r = target?.getBoundingClientRect();
-    node.style.display = r && (r.width || r.height) ? "block" : "none";
+    css(node, { display: r && (r.width || r.height) ? "block" : "none" });
     if (!r) return;
-    node.style.left = `${r.left}px`;
-    node.style.top = `${r.top}px`;
-    node.style.width = `${r.width}px`;
-    node.style.height = `${r.height}px`;
+    css(node, { left: `${r.left}px` });
+    css(node, { top: `${r.top}px` });
+    css(node, { width: `${r.width}px` });
+    css(node, { height: `${r.height}px` });
   };
   const drawMarks = () => {
     badges.replaceChildren(
       ...marks.map((path, i) => {
-        const frame = document.createElement("div");
-        frame.style.cssText = "position:fixed;box-sizing:border-box;border:1.5px dashed #7c5cff;border-radius:3px";
-        const badge = document.createElement("div");
+        const frame = page.createElement("div");
+        css(frame, { "position": "fixed", "box-sizing": "border-box", "border": "1.5px dashed #7c5cff", "border-radius": "3px" });
+        const badge = page.createElement("div");
         badge.textContent = String(i + 1);
-        badge.style.cssText =
-          "position:absolute;left:-1px;top:-1px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#7c5cff;color:#fff;font:600 11px/18px system-ui,sans-serif;text-align:center";
+        css(badge, { "position": "absolute", "left": "-1px", "top": "-1px", "min-width": "18px", "height": "18px", "padding": "0 5px", "box-sizing": "border-box", "border-radius": "9px", "background": "#7c5cff", "color": "#fff", "font": "600 11px/18px system-ui,sans-serif", "text-align": "center" });
         frame.append(badge);
         place(frame, resolve(path));
         return frame;
@@ -92,12 +95,12 @@ function guest() {
   };
   let drawing = 0;
   const redraw = () => {
-    cancelAnimationFrame(drawing);
-    drawing = requestAnimationFrame(drawMarks);
+    window.cancelAnimationFrame(drawing);
+    drawing = window.requestAnimationFrame(drawMarks);
   };
   addEventListener("scroll", redraw, true);
   addEventListener("resize", redraw);
-  new ResizeObserver(redraw).observe(document.body ?? root);
+  new ResizeObserver(redraw).observe(page.body ?? root);
 
   const targetOf = (e: Event) => {
     const t = e.composedPath()[0];
@@ -106,10 +109,10 @@ function guest() {
 
   /** クリックした場所にある、直せる文字。 */
   const textAt = (x: number, y: number): Text | null => {
-    const node = document.caretRangeFromPoint(x, y)?.startContainer;
-    if (!(node instanceof Text) || !node.data.trim() || !node.parentElement) return null;
+    const node = page.caretRangeFromPoint(x, y)?.startContainer as Text | undefined;
+    if (node?.nodeType !== 3 || !node.data.trim() || !node.parentElement) return null;
     if (node.parentElement.closest("script,style,textarea,noscript,svg")) return null;
-    const range = document.createRange();
+    const range = page.createRange();
     range.selectNodeContents(node);
     const hit = Array.from(range.getClientRects()).some(
       (r) => x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4,
@@ -133,16 +136,15 @@ function guest() {
       .filter((n) => n.nodeType === 3)
       .indexOf(text);
     const path = pathOf(parent);
-    const span = document.createElement("span");
-    span.style.cssText =
-      "all:unset;outline:2px solid #7c5cff;outline-offset:2px;border-radius:2px;cursor:text;-webkit-user-modify:read-write-plaintext-only;user-select:text";
+    const span = page.createElement("span");
+    css(span, { "all": "unset", "outline": "2px solid #7c5cff", "outline-offset": "2px", "border-radius": "2px", "cursor": "text", "-webkit-user-modify": "read-write-plaintext-only", "user-select": "text" });
     span.contentEditable = "plaintext-only";
     text.replaceWith(span);
     editor = { span, text, path, textIndex, before: text.data };
     span.textContent = text.data;
     span.addEventListener("blur", () => finishEdit(true));
     span.focus();
-    const caret = document.caretRangeFromPoint(x, y);
+    const caret = page.caretRangeFromPoint(x, y);
     if (caret && span.contains(caret.startContainer)) {
       const selection = getSelection();
       selection?.removeAllRanges();
@@ -182,14 +184,14 @@ function guest() {
     "mousemove",
     (e) => {
       if (mode === "none" || editor) {
-        box.style.display = "none";
+        css(box, { display: "none" });
         return;
       }
       place(box, mode === "annotate" ? targetOf(e) : (textAt(e.clientX, e.clientY)?.parentElement ?? null));
     },
     true,
   );
-  root.addEventListener("mouseleave", () => (box.style.display = "none"));
+  root.addEventListener("mouseleave", () => css(box, { display: "none" }));
 
   addEventListener(
     "keydown",
@@ -204,7 +206,7 @@ function guest() {
       } else if (editor) {
         e.stopImmediatePropagation();
         // 日本語の変換を確定する Enter では閉じない。
-        if (e.isComposing || e.keyCode === 229) return;
+        if (e.isComposing) return;
         if (e.key === "Enter" || e.key === "Escape") {
           e.preventDefault();
           finishEdit(e.key === "Enter");
@@ -239,17 +241,17 @@ function guest() {
     setMode(next) {
       finishEdit(true);
       mode = next;
-      box.style.display = "none";
-      root.style.cursor = next === "annotate" ? "crosshair" : "";
+      css(box, { display: "none" });
+      css(root, { cursor: next === "annotate" ? "crosshair" : "" });
     },
     setMarks(next) {
       marks = next;
       drawMarks();
     },
-    showOverlay: (visible) => void (overlay.style.display = visible ? "block" : "none"),
+    showOverlay: (visible) => css(overlay, { display: visible ? "block" : "none" }),
     isEditing: () => editor !== null,
     uses: () =>
-      Array.from(document.querySelectorAll<HTMLElement>("link[href],script[src],img[src],iframe[src],source[src]"))
+      Array.from(page.querySelectorAll<HTMLElement>("link[href],script[src],img[src],iframe[src],source[src]"))
         .map((el) => (el as HTMLLinkElement).href || (el as HTMLImageElement).src)
         .filter((url) => typeof url === "string" && url.startsWith("file:")),
   };

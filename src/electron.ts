@@ -29,7 +29,7 @@ export const electron = (): Electron => (window as unknown as { require(name: st
 
 export function vaultBase(app: App): string {
   const { adapter } = app.vault;
-  if (!(adapter instanceof FileSystemAdapter)) throw new Error("デスクトップ版の vault が必要です");
+  if (!(adapter instanceof FileSystemAdapter)) throw new Error("This plugin needs a vault on the local disk");
   return adapter.getBasePath();
 }
 
@@ -43,7 +43,7 @@ type Capture = { format: "png" } | { format: "jpeg"; width: number };
  */
 export async function capture(webview: WebviewTag, options: Capture): Promise<Uint8Array<ArrayBuffer>> {
   const contents = electron().remote.webContents.fromId(webview.getWebContentsId());
-  if (!contents) throw new Error("ページを取得できません");
+  if (!contents) throw new Error("The page is not available");
   const dbg = contents.debugger;
   const dpr = window.devicePixelRatio;
   dbg.attach("1.3");
@@ -72,7 +72,7 @@ async function onWhite(png: Uint8Array<ArrayBuffer>, type: string): Promise<Uint
   const image = await createImageBitmap(new Blob([png], { type: "image/png" }));
   const canvas = new OffscreenCanvas(image.width, image.height);
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("画像を作れません");
+  if (!context) throw new Error("Could not create the image");
   context.fillStyle = "#fff";
   context.fillRect(0, 0, image.width, image.height);
   context.drawImage(image, 0, 0);

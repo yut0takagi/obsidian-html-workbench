@@ -1,6 +1,7 @@
 import { Component, setIcon, type App, type TFile } from "obsidian";
 import type HtmlWorkbenchPlugin from "../main";
 import { HTML_EXTENSIONS, HtmlFrame, isNewTab } from "./frame";
+import { t } from "./lang";
 
 interface EmbedContext {
   containerEl: HTMLElement;
@@ -33,7 +34,7 @@ class HtmlEmbed extends Component {
 
     const head = el.createDiv("html-workbench-embed-head");
     head.createSpan({ text: this.file.basename });
-    const open = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "開く" } });
+    const open = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t.open } });
     setIcon(open, "maximize-2");
     open.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -43,7 +44,7 @@ class HtmlEmbed extends Component {
     const body = el.createDiv("html-workbench-embed-body");
     body.style.height = `${Number(el.getAttribute("height")) || this.plugin.data.embedHeight}px`;
     // クリックするまではノートのスクロールを妨げない。
-    const cover = body.createDiv({ cls: "html-workbench-cover", attr: { "aria-label": "クリックで操作できます" } });
+    const cover = body.createDiv({ cls: "html-workbench-cover", attr: { "aria-label": t.clickToInteract } });
     cover.addEventListener("click", (e) => {
       e.stopPropagation();
       cover.hide();
@@ -69,6 +70,6 @@ export function registerEmbed(plugin: HtmlWorkbenchPlugin) {
     registry.registerExtensions(HTML_EXTENSIONS, (ctx, file) => new HtmlEmbed(plugin, ctx.containerEl, file));
     plugin.register(() => registry.unregisterExtensions(HTML_EXTENSIONS));
   } catch (e) {
-    console.error("html-workbench: 埋め込みを登録できませんでした", e);
+    console.error("html-workbench: could not register embeds", e);
   }
 }
