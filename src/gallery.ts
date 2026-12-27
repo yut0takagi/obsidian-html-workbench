@@ -1,6 +1,6 @@
 import { debounce, ItemView, setIcon, type TFile, type WorkspaceLeaf } from "obsidian";
 import type HtmlWorkbenchPlugin from "../main";
-import { capture, vaultBase, type WebviewTag } from "./electron";
+import { capture, vaultBase } from "./electron";
 import { HTML_EXTENSIONS, isNewTab } from "./frame";
 import { t } from "./lang";
 import { fileUrl } from "./paths";
@@ -201,16 +201,16 @@ export class GalleryView extends ItemView {
   }
 
   private async shoot(file: TFile): Promise<Uint8Array | null> {
-    const webview = this.contentEl.doc.createElement("webview") as WebviewTag;
-    webview.partition = "html-workbench-thumbs";
-    webview.addClass("html-workbench-shooter");
+    const webview = this.contentEl.createEl("webview", {
+      cls: "html-workbench-shooter",
+      attr: { partition: "html-workbench-thumbs" },
+    });
     let timer = 0;
     const timeout = new Promise<null>((r) => (timer = window.setTimeout(() => r(null), THUMB_TIMEOUT_MS)));
     const shot = async () => {
       await new Promise<void>((r) => {
         webview.addEventListener("dom-ready", () => webview.setAudioMuted(true), { once: true });
         webview.addEventListener("did-stop-loading", () => r(), { once: true });
-        this.contentEl.append(webview);
         webview.src = fileUrl(vaultBase(this.app), file.path);
       });
       await sleep(SETTLE_MS);

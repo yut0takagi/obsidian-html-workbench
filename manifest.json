@@ -1,7 +1,7 @@
 {
   "id": "html-workbench",
   "name": "HTML Workbench",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minAppVersion": "1.11.4",
   "description": "Open, embed, annotate, edit, and export the HTML files in your vault.",
   "author": "Yuto Takagi",

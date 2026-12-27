@@ -30,13 +30,10 @@ export class HtmlFrame extends Component {
     private options: FrameOptions,
   ) {
     super();
-    this.webview = host.doc.createElement("webview") as WebviewTag;
-    // partition は、つなぐ前に決めておかないと効かない。
-    this.webview.partition = options.partition;
-    this.webview.addClass("html-workbench-webview");
+    // partition は、src を入れる前に決めておかないと効かない。
+    this.webview = host.createEl("webview", { cls: "html-workbench-webview", attr: { partition: options.partition } });
     this.webview.addEventListener("dom-ready", () => void this.onDomReady());
     this.webview.addEventListener("did-navigate", (e) => this.onNavigate((e as unknown as { url: string }).url));
-    host.append(this.webview);
     this.webview.src = this.url;
   }
 

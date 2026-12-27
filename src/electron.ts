@@ -1,5 +1,11 @@
 import { FileSystemAdapter, type App } from "obsidian";
 
+declare global {
+  interface HTMLElementTagNameMap {
+    webview: WebviewTag;
+  }
+}
+
 export interface WebviewTag extends HTMLElement {
   src: string;
   partition: string;

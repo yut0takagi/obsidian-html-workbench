@@ -101,40 +101,59 @@ class SettingsTab extends PluginSettingTab {
     super(plugin.app, plugin);
   }
 
+  /** Obsidian 1.13 以降は、この定義から画面と設定検索が作られる。 */
+  override getSettingDefinitions() {
+    const { plugin } = this;
+    return [
+      {
+        name: t.embedHeight,
+        desc: t.embedHeightDesc,
+        render: (setting: Setting) => {
+          setting.addText((text) =>
+            text.setValue(String(plugin.data.embedHeight)).onChange((value) => {
+              const height = Number(value);
+              if (!(height >= 100)) return;
+              plugin.data.embedHeight = height;
+              void plugin.save();
+            }),
+          );
+        },
+      },
+      {
+        name: t.excluded,
+        desc: t.excludedDesc,
+        render: (setting: Setting) => {
+          setting.addTextArea((area) =>
+            area.setValue(plugin.data.excluded.join("\n")).onChange((value) => {
+              plugin.data.excluded = value
+                .split("\n")
+                .map((s) => s.trim().replace(/^\/|\/$/g, ""))
+                .filter(Boolean);
+              void plugin.save();
+            }),
+          );
+        },
+      },
+      {
+        name: t.backups,
+        desc: t.backupsDesc,
+        render: (setting: Setting) => {
+          setting.addButton((b) =>
+            b.setButtonText(t.openFolder).onClick(async () => {
+              const error = await electron().shell.openPath(plugin.store.backupDir);
+              if (error) new Notice(t.noBackups);
+            }),
+          );
+        },
+      },
+    ];
+  }
+
+  /** Obsidian 1.12 以前で使われる。 */
   override display() {
-    const { containerEl, plugin } = this;
-    containerEl.empty();
-    new Setting(containerEl)
-      .setName(t.embedHeight)
-      .setDesc(t.embedHeightDesc)
-      .addText((text) =>
-        text.setValue(String(plugin.data.embedHeight)).onChange((value) => {
-          const height = Number(value);
-          if (!(height >= 100)) return;
-          plugin.data.embedHeight = height;
-          void plugin.save();
-        }),
-      );
-    new Setting(containerEl)
-      .setName(t.excluded)
-      .setDesc(t.excludedDesc)
-      .addTextArea((area) =>
-        area.setValue(plugin.data.excluded.join("\n")).onChange((value) => {
-          plugin.data.excluded = value
-            .split("\n")
-            .map((s) => s.trim().replace(/^\/|\/$/g, ""))
-            .filter(Boolean);
-          void plugin.save();
-        }),
-      );
-    new Setting(containerEl)
-      .setName(t.backups)
-      .setDesc(t.backupsDesc)
-      .addButton((b) =>
-        b.setButtonText(t.openFolder).onClick(async () => {
-          const error = await electron().shell.openPath(plugin.store.backupDir);
-          if (error) new Notice(t.noBackups);
-        }),
-      );
+    this.containerEl.empty();
+    for (const { name, desc, render } of this.getSettingDefinitions()) {
+      render(new Setting(this.containerEl).setName(name).setDesc(desc));
+    }
   }
 }

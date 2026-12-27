@@ -36,6 +36,8 @@ const PRELUDE = `
   // webview の中へ、本物と同じ（isTrusted な）入力を送る
   const contents = () => require("electron").remote.webContents.fromId(wv().getWebContentsId());
   const clickIn = async (sel) => { const f = wv().getBoundingClientRect(); const [x, y] = await rectOf(sel); const p = { x: Math.round(x - f.left), y: Math.round(y - f.top), button: "left", clickCount: 1 }; contents().focus(); contents().sendInputEvent({ type: "mouseMove", ...p }); contents().sendInputEvent({ type: "mouseDown", ...p }); contents().sendInputEvent({ type: "mouseUp", ...p }); await sleep(250); };
+  // クリックが届いて編集が始まるまで待つ
+  const editing = async () => { if (!(await until(() => guest("__hwb.isEditing()")))) throw new Error("編集が始まらない"); };
   const key = async (keyCode) => { contents().sendInputEvent({ type: "keyDown", keyCode }); contents().sendInputEvent({ type: "keyUp", keyCode }); await sleep(250); };
   // 画像の右端・中ほどの色。背景色のないページでも白くなるはず
   const edgeColor = async (src) => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext("2d"); x.drawImage(i, 0, 0); return [...x.getImageData(c.width - 4, c.height >> 1, 1, 1).data]; };
@@ -54,12 +56,26 @@ const steps = {
   "プラグインを有効にする": async () => {
     await run(`await until(() => window.app?.workspace?.layoutReady, 40000); localStorage.setItem("language", "${lang}"); await app.plugins.setEnable(true); (await until(() => document.querySelector(".modal-container"), 1500))?.remove();`, 45_000);
     assert.equal(await run(`await app.plugins.enablePluginAndSave("${PLUGIN_ID}"); return !!plugin();`), true);
+    console.log(`     Obsidian ${await run(`return require("obsidian").apiVersion;`).catch(() => run(`return require("electron").ipcRenderer.sendSync("version");`))}`);
   },
   "HTML を開くと CSS とスクリプトが効く": async () => {
     const r = await run(`await until(() => app.vault.getFileByPath("report.html")); await open("report.html");
       return guest("[getComputedStyle(document.querySelector('h1')).color, document.querySelector('#drawn').textContent, typeof require]");`);
     assert.deepEqual(r, ["rgb(200, 0, 0)", "スクリプトで描画", "undefined"]);
     await shot("view");
+  },
+  "設定画面に項目が出て、変えた値が保存される": async () => {
+    const r = await run(`app.setting.open(); app.setting.openTabById("${PLUGIN_ID}"); const tab = app.setting.activeTab;
+      const input = await until(() => tab.containerEl.querySelector("input[type=text]"));
+      const names = [...tab.containerEl.querySelectorAll(".setting-item-name")].map((e) => e.textContent);
+      const area = tab.containerEl.querySelector("textarea").value; const buttons = [...tab.containerEl.querySelectorAll("button")].map((b) => b.textContent);
+      input.value = "333"; input.dispatchEvent(new Event("input")); await sleep(300);
+      const saved = (await plugin().loadData()).embedHeight; input.value = "480"; input.dispatchEvent(new Event("input")); await sleep(200); app.setting.close();
+      return { names, area, buttons, saved };`);
+    assert.deepEqual(r, { names: [strings.embedHeight, strings.excluded, strings.backups], area: "node_modules", buttons: [strings.openFolder], saved: 333 });
+  },
+  "ページは Obsidian 本体と別の保存領域で動く": async () => {
+    assert.match(await run(`return contents().session.storagePath;`), /[\\/]Partitions[\\/]html-workbench$/);
   },
   "ほかから書き換えると自動で更新され、位置も保つ": async () => {
     await run(`await guest("scrollTo(0, 500)");`);
@@ -72,14 +88,25 @@ const steps = {
     assert.ok(await run(`return until(() => guest("getComputedStyle(document.querySelector('h1')).color === 'rgb(0, 0, 200)'"));`));
   },
   "文字を直すと、その文字だけが保存される": async () => {
-    await run(`await guest("scrollTo(0, 0)"); button(L.edit).click(); await sleep(300); await clickIn("h1"); await guest("document.execCommand('selectAll')"); contents().insertText("利益 <速報>"); await sleep(200); await key("Enter"); await until(() => button(L.undo).isShown());`);
+    await run(`await guest("scrollTo(0, 0)"); button(L.edit).click(); await sleep(300); await clickIn("h1"); await editing(); await guest("document.execCommand('selectAll')"); contents().insertText("利益 <速報>"); await sleep(200); await key("Enter"); await until(() => button(L.undo).isShown());`);
     const now = await readFile(vaultFile("report.html"), "utf8");
     assert.equal(now, original.replace("先月より", "昨年より").replace("売上レポート &amp; 所感", "利益 &lt;速報&gt;"));
     await shot("edit");
   },
+  "押した位置から書き始め、改行をはさんだ文字も取り違えない": async () => {
+    const r = await run(`await guest("(()=>{const p=document.createElement('p');p.id='caret';p.style.cssText='position:fixed;left:20px;top:20px;margin:0;font:20px/20px monospace;background:#fff;z-index:9';p.append('abcdef',document.createElement('br'),'ghijkl');document.body.append(p)})()");
+      const at = async (x, y) => { const p = { x, y, button: "left", clickCount: 1 }; contents().focus(); contents().sendInputEvent({ type: "mouseDown", ...p }); contents().sendInputEvent({ type: "mouseUp", ...p }); await sleep(250); const v = await guest("[document.querySelector('#caret span')?.textContent, getSelection().anchorOffset]"); await key("Escape"); return v; };
+      const w = await guest("(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('#caret').firstChild);return r.getBoundingClientRect().width/6})()");
+      const x = Math.round(20 + w * 3); const first = await at(x, 38); const second = await at(x, 42);
+      await guest("window.__saved = Document.prototype.caretPositionFromPoint; delete Document.prototype.caretPositionFromPoint; 0");
+      const old = await at(x, 30); const typed = await guest("document.querySelector('#caret').innerText");
+      await guest("if (window.__saved) Document.prototype.caretPositionFromPoint = window.__saved; document.querySelector('#caret').remove(); 0");
+      return { first, second, old: old[0], typed };`);
+    assert.deepEqual(r, { first: ["abcdef", 3], second: ["ghijkl", 3], old: "abcdef", typed: "abcdef\nghijkl" });
+  },
   "アプリを切り替えても編集は続き、ページの外を押すと保存する": async () => {
     const before = await readFile(vaultFile("report.html"), "utf8");
-    const editing = await run(`const win = require("electron").remote.getCurrentWindow(); await clickIn(".lead"); await guest("document.execCommand('selectAll')"); await contents().insertText("途中"); await sleep(150); win.blur(); await sleep(400); const still = await guest("__hwb.isEditing()"); win.focus(); await sleep(300); return still;`);
+    const editing = await run(`const win = require("electron").remote.getCurrentWindow(); await clickIn(".lead"); await editing(); await guest("document.execCommand('selectAll')"); await contents().insertText("途中"); await sleep(150); win.blur(); await sleep(400); const still = await guest("__hwb.isEditing()"); win.focus(); await sleep(300); return still;`);
     assert.equal(editing, true);
     assert.equal(await readFile(vaultFile("report.html"), "utf8"), before);
     await run(`document.querySelector(".workspace-tab-header-container").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await until(async () => !(await guest("__hwb.isEditing()"))); await sleep(400);`);

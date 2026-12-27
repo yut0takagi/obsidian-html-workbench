@@ -24,6 +24,8 @@ function guest() {
   const css = (el: HTMLElement, props: Record<string, string>) => {
     for (const [name, value] of Object.entries(props)) el.style.setProperty(name, value);
   };
+  // 開いたページには Obsidian の createEl がないので、標準の方法で作る。
+  const make = (tag: "div" | "span") => page.createElement(tag);
   if (w.__hwb) return;
 
   const queue: GuestEvent[] = [];
@@ -40,12 +42,12 @@ function guest() {
   let editor: { span: HTMLElement; text: Text; path: NodePath; textIndex: number; before: string } | null = null;
 
   const root = page.documentElement;
-  const overlay = page.createElement("div");
+  const overlay = make("div");
   css(overlay, { "all": "initial", "position": "fixed", "inset": "0", "pointer-events": "none", "z-index": "2147483647" });
   const shadow = overlay.attachShadow({ mode: "closed" });
-  const box = page.createElement("div");
+  const box = make("div");
   css(box, { "position": "fixed", "display": "none", "box-sizing": "border-box", "border": "2px solid #7c5cff", "background": "rgba(124,92,255,.12)", "border-radius": "3px" });
-  const badges = page.createElement("div");
+  const badges = make("div");
   shadow.append(box, badges);
   root.append(overlay);
 
@@ -84,9 +86,9 @@ function guest() {
   const drawMarks = () => {
     badges.replaceChildren(
       ...marks.map((path, i) => {
-        const frame = page.createElement("div");
+        const frame = make("div");
         css(frame, { "position": "fixed", "box-sizing": "border-box", "border": "1.5px dashed #7c5cff", "border-radius": "3px" });
-        const badge = page.createElement("div");
+        const badge = make("div");
         badge.textContent = String(i + 1);
         css(badge, { "position": "absolute", "left": "-1px", "top": "-1px", "min-width": "18px", "height": "18px", "padding": "0 5px", "box-sizing": "border-box", "border-radius": "9px", "background": "#7c5cff", "color": "#fff", "font": "600 11px/18px system-ui,sans-serif", "text-align": "center" });
         frame.append(badge);
@@ -111,15 +113,18 @@ function guest() {
 
   /** クリックした場所にある、直せる文字。 */
   const textAt = (x: number, y: number): Text | null => {
-    const node = page.caretRangeFromPoint(x, y)?.startContainer as Text | undefined;
-    if (node?.nodeType !== 3 || !node.data.trim() || !node.parentElement) return null;
-    if (node.parentElement.closest("script,style,textarea,noscript,svg")) return null;
+    const el = page.elementFromPoint(x, y);
+    if (!el || el.closest("script,style,textarea,noscript,svg")) return null;
+    const texts = Array.from(el.childNodes).filter((n): n is Text => n.nodeType === 3 && !!(n as Text).data.trim());
     const range = page.createRange();
-    range.selectNodeContents(node);
-    const hit = Array.from(range.getClientRects()).some(
-      (r) => x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4,
-    );
-    return hit ? node : null;
+    const hits = (node: Text, margin: number) => {
+      range.selectNodeContents(node);
+      return Array.from(range.getClientRects()).some(
+        (r) => x >= r.left - margin && x <= r.right + margin && y >= r.top - margin && y <= r.bottom + margin,
+      );
+    };
+    // 隣の行と取り違えないよう、ちょうど重なる文字を先に探す。
+    return texts.find((n) => hits(n, 0)) ?? texts.find((n) => hits(n, 4)) ?? null;
   };
 
   const finishEdit = (save: boolean) => {
@@ -138,7 +143,7 @@ function guest() {
       .filter((n) => n.nodeType === 3)
       .indexOf(text);
     const path = pathOf(parent);
-    const span = page.createElement("span");
+    const span = make("span");
     css(span, { "all": "unset", "outline": "2px solid #7c5cff", "outline-offset": "2px", "border-radius": "2px", "cursor": "text", "-webkit-user-modify": "read-write-plaintext-only", "user-select": "text" });
     span.contentEditable = "plaintext-only";
     text.replaceWith(span);
@@ -149,12 +154,10 @@ function guest() {
       if (page.hasFocus()) finishEdit(true);
     });
     span.focus();
-    const caret = page.caretRangeFromPoint(x, y);
-    if (caret && span.contains(caret.startContainer)) {
-      const selection = getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(caret);
-    }
+    // Chromium 128 より古い Obsidian にはこの関数がない。そのときは文字の末尾から始める。
+    const caret = (page as Partial<Document>).caretPositionFromPoint?.call(page, x, y);
+    if (caret && span.contains(caret.offsetNode)) getSelection()?.collapse(caret.offsetNode, caret.offset);
+    else getSelection()?.collapse(span, span.childNodes.length);
   };
 
   // 指摘・編集の間は、ページ側のクリック処理やリンクを動かさない。
