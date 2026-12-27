@@ -1,0 +1,158 @@
+// npm run smoke: 使い捨ての vault とプロファイルで本物の Obsidian を起動し、主な操作を一通り試す。
+// 自分の vault・設定には触れない。
+//   OBSIDIAN_BIN / OBSIDIAN_ASAR   使う Obsidian（既定: /Applications と手元の最新版）
+//   SMOKE_SCREENSHOTS              画面の画像を保存するフォルダ
+//   SMOKE_KEEP=1                   使い捨ての vault を残す
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { connect } from "./cdp.mjs";
+import { createSandbox, PLUGIN_ID } from "./sandbox.mjs";
+
+const STEP_MS = 15_000;
+const shots = process.env.SMOKE_SCREENSHOTS;
+const sandbox = await createSandbox({ pluginDir: fileURLToPath(new URL("../../", import.meta.url)) });
+const vaultFile = (p) => join(sandbox.vault, p);
+const obsidian = await sandbox.launch();
+let cdp;
+
+const PRELUDE = `
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(80)) { try { const v = await f(); if (v) return v; } catch {} } return null; };
+  const plugin = () => app.plugins.plugins["${PLUGIN_ID}"];
+  const view = () => app.workspace.getLeavesOfType("html-workbench-view")[0]?.view;
+  const wv = () => view().contentEl.querySelector("webview");
+  const guest = (code) => wv().executeJavaScript(code);
+  const ready = () => until(() => guest("!!window.__hwb && document.readyState === 'complete'"));
+  const button = (label) => view().contentEl.querySelector('[aria-label="' + label + '"]');
+  const rectOf = async (sel) => { const f = wv().getBoundingClientRect(); const r = await guest("(()=>{const r=document.querySelector(" + JSON.stringify(sel) + ").getBoundingClientRect();return [r.left+Math.min(20,r.width/2),r.top+r.height/2]})()"); return [f.left + r[0], f.top + r[1]]; };
+  // webview の中へ、本物と同じ（isTrusted な）入力を送る
+  const contents = () => require("electron").remote.webContents.fromId(wv().getWebContentsId());
+  const clickIn = async (sel) => { const f = wv().getBoundingClientRect(); const [x, y] = await rectOf(sel); const p = { x: Math.round(x - f.left), y: Math.round(y - f.top), button: "left", clickCount: 1 }; contents().focus(); contents().sendInputEvent({ type: "mouseMove", ...p }); contents().sendInputEvent({ type: "mouseDown", ...p }); contents().sendInputEvent({ type: "mouseUp", ...p }); await sleep(250); };
+  const key = async (keyCode) => { contents().sendInputEvent({ type: "keyDown", keyCode }); contents().sendInputEvent({ type: "keyUp", keyCode }); await sleep(250); };
+  // 画像の右端・中ほどの色。背景色のないページでも白くなるはず
+  const edgeColor = async (src) => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext("2d"); x.drawImage(i, 0, 0); return [...x.getImageData(c.width - 4, c.height >> 1, 1, 1).data]; };
+  const open = async (path) => { await app.workspace.getLeaf(false).openFile(app.vault.getFileByPath(path)); return ready(); };
+`;
+const run = (body, ms = STEP_MS) => cdp.evaluate(`(async () => { ${PRELUDE} ${body} })()`, ms);
+const shot = async (name) => {
+  if (!shots) return;
+  await mkdir(shots, { recursive: true });
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
+  await writeFile(join(shots, `${name}.png`), Buffer.from(data, "base64"));
+};
+
+const original = await readFile(vaultFile("report.html"), "utf8");
+const steps = {
+  "プラグインを有効にする": async () => {
+    await run(`await until(() => window.app?.workspace?.layoutReady, 40000); await app.plugins.setEnable(true); (await until(() => document.querySelector(".modal-container"), 1500))?.remove();`, 45_000);
+    assert.equal(await run(`await app.plugins.enablePluginAndSave("${PLUGIN_ID}"); return !!plugin();`), true);
+  },
+  "HTML を開くと CSS とスクリプトが効く": async () => {
+    const r = await run(`await until(() => app.vault.getFileByPath("report.html")); await open("report.html");
+      return guest("[getComputedStyle(document.querySelector('h1')).color, document.querySelector('#drawn').textContent, typeof require]");`);
+    assert.deepEqual(r, ["rgb(200, 0, 0)", "スクリプトで描画", "undefined"]);
+    await shot("view");
+  },
+  "ほかから書き換えると自動で更新され、位置も保つ": async () => {
+    await run(`await guest("scrollTo(0, 500)");`);
+    await writeFile(vaultFile("report.html"), original.replace("先月より", "昨年より"));
+    const r = await run(`const ok = await until(() => guest("document.body.innerText.includes('昨年より')")); await sleep(300); return [ok, await guest("scrollY")];`);
+    assert.deepEqual(r, [true, 500]);
+  },
+  "参照している CSS の変更でも更新される": async () => {
+    await writeFile(vaultFile("sub/style.css"), "h1 { color: rgb(0, 0, 200); }");
+    assert.ok(await run(`return until(() => guest("getComputedStyle(document.querySelector('h1')).color === 'rgb(0, 0, 200)'"));`));
+  },
+  "文字を直すと、その文字だけが保存される": async () => {
+    await run(`await guest("scrollTo(0, 0)"); button("文字を直す").click(); await sleep(300); await clickIn("h1"); await guest("document.execCommand('selectAll')"); contents().insertText("利益 <速報>"); await sleep(200); await key("Enter"); await until(() => button("直した文字を元に戻す").isShown());`);
+    const now = await readFile(vaultFile("report.html"), "utf8");
+    assert.equal(now, original.replace("先月より", "昨年より").replace("売上レポート &amp; 所感", "利益 &lt;速報&gt;"));
+    await shot("edit");
+  },
+  "スクリプトが描いた文字は保存しない": async () => {
+    const before = await readFile(vaultFile("report.html"), "utf8");
+    await run(`await clickIn("#drawn"); contents().insertText("X"); await sleep(150); await key("Enter"); await sleep(900); await ready();`);
+    assert.equal(await readFile(vaultFile("report.html"), "utf8"), before);
+    assert.equal(await run(`return guest("document.querySelector('#drawn').textContent");`), "スクリプトで描画");
+  },
+  "元に戻せて、控えも残る": async () => {
+    await run(`button("直した文字を元に戻す").click(); await sleep(900); await ready();`);
+    assert.equal(await readFile(vaultFile("report.html"), "utf8"), original.replace("先月より", "昨年より"));
+    const dir = await run(`return plugin().store.backupDir;`);
+    assert.ok(dir.startsWith(join(sandbox.root)) || dir.includes("html-workbench-smoke-"), dir);
+    assert.equal((await readdir(join(dir, (await readdir(dir))[0]))).length, 2);
+  },
+  "指摘を依頼文にまとめる": async () => {
+    const r = await run(`button("指摘する").click(); await sleep(300); await clickIn("h1");
+      const input = await until(() => view().contentEl.querySelector("textarea")); input.value = "短くする"; input.dispatchEvent(new Event("input"));
+      [...view().contentEl.querySelectorAll("button")].find((b) => b.textContent === "追加").click(); await sleep(300);
+      let copied = ""; navigator.clipboard.writeText = async (s) => { copied = s; };
+      [...view().contentEl.querySelectorAll("button")].find((b) => b.textContent === "依頼文をコピー").click(); await until(() => copied); delete navigator.clipboard.writeText; return copied;`);
+    assert.match(r, /ファイル: report\.html/);
+    assert.match(r, /1\. 9 行目 `<h1 id="title">`\n   - 今の表示: 「売上レポート & 所感」\n   - 指摘: 短くする/);
+    await shot("annotate");
+  },
+  "PDF と PNG に書き出す": async () => {
+    await run(`await view().exportAs("pdf"); await view().exportAs("pdf"); await view().exportAs("png"); button("指摘する").click();`);
+    assert.equal((await readFile(vaultFile("report.pdf"))).subarray(0, 4).toString(), "%PDF");
+    assert.ok(existsSync(vaultFile("report 1.pdf")));
+    const png = await readFile(vaultFile("report.png"));
+    assert.ok(png.readUInt32BE(20) > 3000, `高さ ${png.readUInt32BE(20)}`);
+    assert.deepEqual(await run(`return edgeColor(app.vault.getResourcePath(await until(() => app.vault.getFileByPath("report.png"))));`), [255, 255, 255, 255]);
+  },
+  "ページ内のリンクは Obsidian のファイルとして開く": async () => {
+    const r = await run(`await sleep(200); await clickIn("#next"); await until(() => view().file.path === "sub/next.html"); return view().file.path;`);
+    assert.equal(r, "sub/next.html");
+  },
+  "ノートに埋め込める（閲覧・ライブプレビュー）": async () => {
+    for (const mode of ["preview", "source"]) {
+      const r = await run(`const leaf = app.workspace.getLeaf(false); await leaf.openFile(app.vault.getFileByPath("Embed.md"), { state: { mode: "${mode}", source: false } });
+        const w = await until(() => leaf.view.contentEl.querySelector(".html-workbench-embed webview")); if (!w) return "webview がない: " + document.visibilityState + " " + (leaf.view.contentEl.querySelector(".html-workbench-embed")?.outerHTML ?? "埋め込みがない");
+        return until(() => w.executeJavaScript("document.title"));`);
+      assert.equal(r, "売上レポート", mode);
+    }
+    await run(`await sleep(800);`);
+    await shot("embed");
+  },
+  "一覧にサムネイルが出て、本文で探せる": async () => {
+    const r = await run(`await plugin().openGallery(); const g = app.workspace.getLeavesOfType("html-workbench-gallery")[0].view.contentEl;
+      const thumbs = await until(() => g.querySelectorAll(".html-workbench-thumb img").length === 2, 20000);
+      const s = g.querySelector("input"); s.value = "りんご"; s.dispatchEvent(new Event("input"));
+      const hit = [...g.querySelectorAll(".html-workbench-card")].filter((c) => c.isShown()).map((c) => c.querySelector(".html-workbench-card-title").textContent);
+      s.value = ""; s.dispatchEvent(new Event("input")); const image = g.querySelector(".html-workbench-thumb img"); await image.decode(); const c = document.createElement("canvas"); c.width = image.naturalWidth; c.height = image.naturalHeight; c.getContext("2d").drawImage(image, 0, 0); const color = [...c.getContext("2d").getImageData(c.width - 4, c.height >> 1, 1, 1).data]; return { thumbs: !!thumbs, width: image.naturalWidth, color, hit, left: g.querySelectorAll("webview").length };`, 25_000);
+    assert.deepEqual(r, { thumbs: true, width: 560, color: [255, 255, 255, 255], hit: ["次のページ"], left: 0 });
+    await shot("gallery");
+  },
+  "無効にすると後始末する": async () => {
+    const r = await run(`await app.plugins.disablePlugin("${PLUGIN_ID}"); return [app.viewRegistry.typeByExtension.html ?? null, !!app.embedRegistry.embedByExtension.html];`);
+    assert.deepEqual(r, [null, false]);
+  },
+};
+
+let failed = 0;
+try {
+  cdp = await connect(obsidian.port, 40_000);
+  for (const [name, step] of Object.entries(steps)) {
+    try {
+      await step();
+      console.log(`ok   ${name}`);
+    } catch (e) {
+      failed++;
+      console.log(`FAIL ${name}\n     ${String(e.message).slice(0, 1200)}`);
+      if (name === "プラグインを有効にする") break;
+      await shot(`fail-${failed}`).catch(() => {});
+    }
+  }
+  if (cdp.pluginErrors.length) {
+    failed++;
+    console.log(`FAIL プラグインのエラー:\n${cdp.pluginErrors.join("\n").slice(0, 2000)}`);
+  }
+} finally {
+  cdp?.close();
+  await obsidian.stop();
+  await sandbox.dispose();
+}
+process.exit(failed ? 1 : 0);

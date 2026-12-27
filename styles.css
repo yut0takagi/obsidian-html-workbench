@@ -1,0 +1,226 @@
+/* ---- HTML を開く画面 ---- */
+.workspace-leaf-content .view-content.html-workbench-view {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.html-workbench-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  padding: var(--size-2-2) var(--size-4-2);
+  border-bottom: 1px solid var(--divider-color);
+}
+.html-workbench-hint {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--size-4-2);
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.html-workbench-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.html-workbench-frame {
+  flex: 1;
+  min-width: 0;
+}
+.html-workbench-webview {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  background: #fff;
+}
+/* ペインの幅を変えている間、webview にマウスを取られないようにする */
+body.is-grabbing .html-workbench-webview {
+  pointer-events: none;
+}
+
+/* ---- 指摘 ---- */
+.html-workbench-panel {
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  border-left: 1px solid var(--divider-color);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+.html-workbench-notes {
+  flex: 1;
+  overflow-y: auto;
+}
+.html-workbench-note,
+.html-workbench-draft,
+.html-workbench-empty {
+  padding: var(--size-4-3);
+}
+.html-workbench-note {
+  border-bottom: 1px solid var(--divider-color);
+}
+.html-workbench-empty {
+  color: var(--text-muted);
+}
+.html-workbench-note-head {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+.html-workbench-badge {
+  min-width: 18px;
+  border-radius: 9px;
+  background: #7c5cff;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+.html-workbench-quote {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.html-workbench-comment {
+  margin-top: var(--size-2-2);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.html-workbench-draft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  border-top: 1px solid var(--divider-color);
+}
+.html-workbench-draft .html-workbench-quote {
+  flex: none;
+}
+.html-workbench-draft textarea {
+  width: 100%;
+  resize: vertical;
+}
+.html-workbench-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+  /* 右下のステータスバーに隠れないよう、下を空ける */
+  padding: var(--size-4-3) var(--size-4-3) var(--size-4-10, 40px);
+  border-top: 1px solid var(--divider-color);
+}
+
+/* ---- ノートへの埋め込み ---- */
+.html-workbench-embed {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--divider-color);
+  border-radius: var(--radius-m);
+}
+.html-workbench-embed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--size-2-1) var(--size-4-2);
+  border-bottom: 1px solid var(--divider-color);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.html-workbench-embed-body {
+  position: relative;
+}
+.html-workbench-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* ---- 一覧 ---- */
+.workspace-leaf-content .view-content.html-workbench-gallery {
+  position: relative;
+  padding: 0;
+  overflow-x: hidden;
+}
+.html-workbench-gallery-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-3);
+  padding: var(--size-4-3) var(--size-4-4);
+  border-bottom: 1px solid var(--divider-color);
+  background: var(--background-primary);
+}
+.html-workbench-gallery-bar input[type="search"] {
+  flex: 1;
+  max-width: 420px;
+}
+.html-workbench-count {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  white-space: nowrap;
+}
+.html-workbench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--size-4-4);
+  padding: var(--size-4-4);
+}
+.html-workbench-card {
+  min-width: 0;
+  cursor: pointer;
+}
+.html-workbench-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--divider-color);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  color: var(--text-faint);
+}
+.html-workbench-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.html-workbench-card:hover .html-workbench-thumb,
+.html-workbench-card:focus-visible .html-workbench-thumb {
+  border-color: var(--interactive-accent);
+}
+.html-workbench-card-title,
+.html-workbench-card-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.html-workbench-card-title {
+  margin-top: var(--size-4-2);
+  font-weight: var(--font-medium);
+}
+.html-workbench-card-path,
+.html-workbench-card-excerpt {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+/* サムネイルを撮るための webview。画面に描かれていないと撮れないので、カードの裏に置く。 */
+.html-workbench-shooter {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 1280px;
+  height: 800px;
+  pointer-events: none;
+}

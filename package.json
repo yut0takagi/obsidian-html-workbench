@@ -1,0 +1,25 @@
+{
+  "name": "obsidian-html-workbench",
+  "version": "0.1.0",
+  "description": "Open, embed, annotate, edit and export the HTML files in your vault.",
+  "license": "MIT",
+  "author": "Yuto Takagi",
+  "private": true,
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke/index.mjs",
+    "check": "tsc --noEmit -p . && vitest run && node esbuild.config.mjs production"
+  },
+  "dependencies": {
+    "parse5": "^8.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.13.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.2"
+  }
+}
